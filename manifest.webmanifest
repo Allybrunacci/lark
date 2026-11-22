@@ -1,0 +1,22 @@
+{
+  "name": "Lark",
+  "short_name": "Lark",
+  "description": "Read faster and stay focused: one word at a time, read aloud by your iPhone's own voices.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E1016",
+  "theme_color": "#0E1016",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Short Reads", "short_name": "Browse", "url": "./#/browse", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Highlights", "short_name": "Highlights", "url": "./#/highlights", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
