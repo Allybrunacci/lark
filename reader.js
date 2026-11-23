@@ -18,9 +18,17 @@ async function loadModel(id) {
   if (id === '_temp') doc = TEMP_DOC;
   else doc = cleanDoc(await dbGet('docs', id));
   if (!doc) return null;
+  const it = id === '_temp' ? null : itemById(id);
+  // Texts saved by an earlier version get their chapters worked out again (from the guide's own contents page,
+  // say), once, and saved. The words don't change, so your place and highlights stay where they are.
+  if (it && !(doc.cv >= CHAP_V)) {
+    chapterDoc(doc, it.src);
+    dbPut('docs', doc).catch(() => { /* storage full: it's worked out again next time */ });
+  }
   const M = buildModel(doc);
   MODELS.set(id, M);
   if (MODELS.size > 3) MODELS.delete(MODELS.keys().next().value);
+  if (it && it.heads !== M.chapters.length) { it.heads = M.chapters.length; save(); }
   return M;
 }
 function readTemp(doc, title) {
@@ -70,10 +78,12 @@ function updateProgress(force) {
   const frac = RD.end > 1 ? RD.i / (RD.end - 1) : 0;
   E.bar.style.transform = `scaleX(${clamp(frac, 0, 1).toFixed(4)})`;
   if (document.activeElement !== E.scrub) E.scrub.value = RD.i;
-  E.pct.textContent = `${Math.floor(frac * 100)}%`;
+  const pg = chPages(RD.M);
+  const lab = pg && pg.exact ? pg.label(RD.i) : '';
+  E.pct.textContent = `${Math.floor(frac * 100)}%${lab ? ` · p. ${lab}` : ''}`;
   E.left.textContent = timeLeftText();
   const c = chapterOf(RD.M, RD.i);
-  const sub = c >= 0 ? RD.M.chapters[c].t : '';
+  const sub = c >= 0 ? chName(RD.M, c) : '';
   if (E.chap.textContent !== sub) E.chap.textContent = sub;
 }
 // Time left at your speed (or the voice's real speed when it's reading).
@@ -356,6 +366,7 @@ VIEWS.read = {
   render(id) {
     return `<div class="reader" data-state="loading">
       <header class="rd-top"><button type="button" class="icon-btn" data-act="close" aria-label="Close">${icon('close')}</button>
+        <button type="button" class="icon-btn" data-act="contents" aria-label="Contents">${icon('list')}</button>
         <div class="rd-title"><b id="rd-title"></b><small id="rd-chap"></small></div>
         <button type="button" class="goal-pill" id="rd-goal" data-act="goal"></button>
         <button type="button" class="icon-btn" data-act="menu" aria-label="Reading options">${icon('more')}</button></header>
@@ -427,8 +438,9 @@ VIEWS.read = {
       if (!RD.M) return;
       const j = +E.scrub.value;
       const c = chapterOf(RD.M, j);
+      const pg = chPages(RD.M);
       E.pct.textContent = `${Math.floor(j / Math.max(1, RD.end - 1) * 100)}%`;
-      E.left.textContent = c >= 0 ? RD.M.chapters[c].t : '';
+      E.left.textContent = [pg && pg.exact && pg.label(j) ? `p. ${pg.label(j)}` : '', c >= 0 ? chName(RD.M, c) : ''].filter(Boolean).join(' · ');
     };
     const onScrubDone = () => { if (!RD.M) return; const j = +E.scrub.value; jump(RD.M.sent[sentenceOf(RD.M, j)]); };
     const onSpeed = () => setSpeed(+E.speed.value);
@@ -482,6 +494,7 @@ VIEWS.read = {
       toast(w >= S.prefs.goal ? `${icon('flame', 'sm')}Goal reached today · ${plural(streak(), 'day')} in a row` : `${fmtInt(w)} of ${fmtInt(S.prefs.goal)} words today`);
     },
     menu: () => openReaderMenu(),
+    contents: () => openReaderContents(),
     define: a => openDefine(a.dataset.word),
     hl: () => { if (RD.M) addHighlightAt(RD, true); },
     hlnow: () => { if (RD.M) addHighlightAt(RD, !RD.playing); },
@@ -495,11 +508,10 @@ function openReaderMenu() {
   const was = RD.playing;
   if (was) pause();
   const M = RD.M, item = RD.item;
-  const cur = M ? chapterOf(M, RD.i) : -1;
   const chs = M ? M.chapters.filter(c => c.i < RD.end) : [];
   const hlN = item ? S.hl.filter(h => h.doc === item.id).length : 0;
   const html = () => `${sheetHead('Reading options')}
-    ${chs.length > 1 ? `<section class="set"><h3>Chapters</h3><ol class="chapters">${chs.map((c, k) => `<li><button type="button" class="${k === cur ? 'on' : ''}" data-act="chapter" data-i="${c.i}"><span>${esc(c.t)}</span><small>${Math.floor(c.i / Math.max(1, RD.end - 1) * 100)}%</small></button></li>`).join('')}</ol></section>` : ''}
+    ${M ? `<section class="set"><button type="button" class="btn outline wide" data-act="contents">${icon(chs.length > 1 ? 'list' : 'search')}${chs.length > 1 ? 'Contents' : 'Search the text'}</button></section>` : ''}
     <section class="set"><h3>Voice</h3><button type="button" class="btn outline wide" data-act="voices">${icon('volume')}${esc(voiceSummary())}</button></section>
     ${lookHtml()}
     ${item && item.id !== '_temp' ? `<section class="set"><h3>This text</h3><div class="stack">
@@ -512,7 +524,7 @@ function openReaderMenu() {
     cls: 'tall', label: 'Reading options',
     change: (e, s) => lookChange(e, () => refresh(s)),
     act: Object.assign(lookActs(() => refresh(sh)), {
-      chapter: (a, e, s) => { s.close(); jump(+a.dataset.i); },
+      contents: () => openReaderContents(),
       voices: () => openVoices(),
       restart: (a, e, s) => { s.close(); jump(0); },
       finished: (a, e, s) => { item.finished = item.finished ? 0 : Date.now(); save(); refresh(s); toast(item.finished ? 'Added to your shelf' : 'Marked as not finished'); },

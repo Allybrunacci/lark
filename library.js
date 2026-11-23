@@ -25,8 +25,9 @@ const ADDING = new Set(); // texts being saved right now, so the storage tidy-up
 const REMOVING = new Set(); // texts just removed, kept in storage while Undo is offered
 async function addText({ title, author = '', src = 'paste', doc, cover = null, url = '', lic = '', wiki = '', coll = '', cut = 0 }) {
   const id = uid();
-  const clean = cleanDoc({ id, paras: doc.paras, heads: doc.heads || [], hp: doc.hp || [] });
+  const clean = cleanDoc({ id, paras: doc.paras, heads: doc.heads || [], hp: doc.hp || [], pages: doc.pages, ti: doc.ti });
   if (!clean) throw new Error('There’s no text to read in that.');
+  chapterDoc(clean, src);
   const M = buildModel(clean);
   ADDING.add(id);
   try {
@@ -112,6 +113,7 @@ function openItem(id) {
       ${it.read ? `<li><span>You’ve read</span><b>${fmtK(it.read)} words in ${fmtDur(it.ms)}</b></li>` : ''}</ul>
     ${it.lic ? `<p class="attrib">${attribution(it)}</p>` : ''}
     <div class="stack"><a class="btn primary wide" href="#/read/${esc(it.id)}">${icon('play')}${it.pos ? 'Carry on reading' : 'Read'}</a>
+      <button type="button" class="btn outline wide" data-act="contents">${icon(it.heads > 1 ? 'list' : 'search')}${it.heads > 1 ? 'Contents' : 'Search the text'}</button>
       ${it.pos ? `<button type="button" class="btn outline wide" data-act="restart">${icon('redo')}Start from the beginning</button>` : ''}
       <button type="button" class="btn outline wide" data-act="finished">${icon('check')}${it.finished ? 'Mark as not finished' : 'Mark as finished'}</button>
       <button type="button" class="btn ghost wide danger-text" data-act="del">${icon('trash')}Remove from library</button></div>`;
@@ -125,6 +127,7 @@ function openItem(id) {
     onOpen: sh => fillCovers(sh.el),
     onClose: sh => { if (commit(sh) && ['library', 'shelf'].includes(UI.cur)) render(); },
     act: {
+      contents: (a, e, sh) => { commit(sh); openContentsFor(it.id); },
       restart: (a, e, sh) => { it.pos = 0; save(); sh.close(); go(`#/read/${it.id}`); },
       finished: (a, e, sh) => { it.finished = it.finished ? 0 : Date.now(); if (it.finished) it.pos = 0; save(); sh.set(html()); fillCovers(sh.el); if (['library', 'shelf'].includes(UI.cur)) render(); },
       del: (a, e, sh) => { commit(sh); sh.close(); removeText(it); },

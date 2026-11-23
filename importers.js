@@ -23,11 +23,16 @@ function pdfLines(items, pageH, pageNo) {
     const x = tr[4], y = tr[5];
     if (!cur || Math.abs(y - cur.y) > size * 0.5) {
       if (cur && cur.text.trim()) lines.push(cur);
-      cur = { text: '', x, y, size, right: x, page: pageNo, h: pageH };
+      cur = { text: '', x, y, size, right: x, rt: x, page: pageNo, h: pageH, tail: false };
     }
     if (it.str) {
       const gap = x - cur.right;
       if (cur.text && !/\s$/.test(cur.text) && !/^\s/.test(it.str) && gap > size * 0.18) cur.text += ' ';
+      if (it.str.trim()) {
+        // A page number set well apart at the end of the line: a contents line without dot leaders.
+        cur.tail = !!cur.text.trim() && x - cur.rt > size * 1.5 && /^\s*(\d{1,4}|[ivxlc]{1,7})\s*$/.test(it.str);
+        cur.rt = x + (it.width || 0);
+      }
       cur.text += it.str;
       cur.right = x + (it.width || 0);
       cur.size = Math.max(cur.size, size);
@@ -54,9 +59,22 @@ function pdfParas(pages) {
   const w0 = flat.filter(l => Math.abs(l.size - size0) < 1).map(l => l.right - l.x).sort((x, y) => x - y);
   const full0 = w0.length ? w0[Math.floor(w0.length * 0.8)] : 400;
   const furniture = l => edge(l) && (pageNum(l.text) || (repeat(key(l)) && (l.right - l.x < full0 * 0.75 || Math.abs(l.size - size0) > size0 * 0.12)));
+  // The page numbers printed on each page, so "page 45" can mean the page that says 45.
+  const pageLab = new Array(np + 2).fill('');
   const all = [];
-  for (const ls of pages) for (const l of ls) if (!furniture(l)) all.push(l);
-  if (!all.length) return { paras: [], heads: [], hp: [], pagePara: [], paraAt: [] };
+  for (const ls of pages) {
+    for (const l of ls) {
+      if (!furniture(l)) { all.push(l); continue; }
+      if (pageNum(l.text) && !pageLab[l.page]) { const m = /\d{1,4}/.exec(l.text) || /^[ivxlc]{1,7}$/i.exec(l.text); if (m) pageLab[l.page] = m[0].toLowerCase(); }
+    }
+  }
+  if (!all.length) return { paras: [], heads: [], hp: [], pagePara: [], paraAt: [], pages: [], ti: [] };
+  // Contents lines: the dot leaders go, and each entry is a paragraph of its own.
+  for (const l of all) {
+    const lead = CH_LEAD1.test(l.text) && /(\d{1,4}|[ivxlc]{1,7})$/.test(l.text);
+    l.toc = lead || l.tail;
+    if (lead) l.text = squash(l.text.replace(CH_LEAD, ' '));
+  }
   const body = median(all.map(l => l.size));
   const gaps = [];
   for (let k = 1; k < all.length; k++) { const a = all[k - 1], b = all[k]; if (a.page === b.page && Math.abs(a.size - b.size) < 1) { const g = a.y - b.y; if (g > 0 && g < a.size * 4) gaps.push(g); } }
@@ -64,18 +82,21 @@ function pdfParas(pages) {
   const widths = all.filter(l => Math.abs(l.size - body) < 1).map(l => l.right - l.x);
   const fullW = widths.length ? widths.sort((x, y) => x - y)[Math.floor(widths.length * 0.8)] : 400;
   const left = median(all.filter(l => Math.abs(l.size - body) < 1).map(l => l.x));
-  const paras = [], heads = [], hp = [], pagePara = new Array(np + 2).fill(-1), paraAt = [];
-  let buf = '', bufHead = false, bufPage = 1, bufY = 0;
+  const paras = [], heads = [], hp = [], pagePara = new Array(np + 2).fill(-1), paraAt = [], ti = [];
+  const pageAt = new Array(np + 2); // where each page starts: [paragraph, character]
+  let buf = '', bufHead = false, bufPage = 1, bufY = 0, bufX = 0, bufSize = 0, bufToc = false;
   const flush = () => {
     const t = squash(buf);
     if (t && LETTER.test(t)) {
-      if (bufHead) { hp.push(paras.length); heads.push({ p: paras.length, t: t.slice(0, 200), h: true }); }
+      if (bufHead) { hp.push(paras.length); heads.push({ p: paras.length, t: t.slice(0, 200), h: true, size: bufSize }); }
       if (pagePara[bufPage] < 0) pagePara[bufPage] = paras.length;
+      if (bufToc) ti.push([paras.length, Math.round(bufX)]);
       paraAt.push({ page: bufPage, y: bufY });
       paras.push(t);
     }
     buf = '';
     bufHead = false;
+    bufToc = false;
   };
   for (let k = 0; k < all.length; k++) {
     const l = all[k], prev = all[k - 1];
@@ -85,18 +106,38 @@ function pdfParas(pages) {
       const prevHead = prev.size >= body * 1.25 && prev.text.length < 90;
       const ended = /[.!?:"”’)]$/.test(prev.text);
       if (head !== prevHead) brk = true;
+      else if (prev.toc) brk = true;
       else if (prev.page === l.page) {
         const gap = prev.y - l.y;
         if (gap > lineGap * 1.55 || gap < 0) brk = true;
         else if (ended && prev.right - prev.x < fullW * 0.72) brk = true;
         else if (ended && l.x > left + body * 1.2) brk = true;
       } else if (ended && (prev.right - prev.x < fullW * 0.85 || l.x > left + body * 1.2)) brk = true;
+      // A short line at the top of a page after a finished sentence: a heading, not more of the paragraph.
+      else if (ended && prev.page !== l.page && l.right - l.x < fullW * 0.6 && !/[.!?,;:]$/.test(l.text) && /^[\p{Lu}\d]/u.test(l.text)) brk = true;
     }
-    if (brk) { flush(); bufHead = head; bufPage = l.page; bufY = l.y + l.size; buf = l.text; continue; }
-    buf = /[A-Za-z]-$/.test(buf) && /^[a-z]/.test(l.text) ? buf.slice(0, -1) + l.text : `${buf} ${l.text}`;
+    if (brk) {
+      flush();
+      if (pageAt[l.page] === undefined) pageAt[l.page] = [paras.length, 0];
+      bufHead = head; bufPage = l.page; bufY = l.y + l.size; bufX = l.x; bufSize = l.size; bufToc = l.toc; buf = l.text;
+      continue;
+    }
+    const glue = /[A-Za-z]-$/.test(buf) && /^[a-z]/.test(l.text);
+    if (l.page !== prev.page && pageAt[l.page] === undefined) pageAt[l.page] = [paras.length, glue ? buf.length - 1 : buf.length + 1];
+    buf = glue ? buf.slice(0, -1) + l.text : `${buf} ${l.text}`;
+    if (l.toc) bufToc = true;
   }
   flush();
-  return { paras, heads, hp, pagePara, paraAt };
+  // Heading levels from their sizes: the biggest size used more than once is level 1 (a cover title is on its own).
+  const cnt = new Map();
+  for (const h of heads) { const r = Math.round(h.size * 2) / 2; cnt.set(r, (cnt.get(r) || 0) + 1); }
+  const multi = Array.from(cnt.keys()).filter(s => cnt.get(s) >= 2).sort((a, b) => b - a);
+  for (const h of heads) { const r = Math.round(h.size * 2) / 2; const k = multi.findIndex(s => r >= s - 0.01); h.lv = Math.min(3, k < 0 ? multi.length + 1 : k + 1); delete h.size; }
+  // Pages with no text of their own start where the next one does.
+  const pageStarts = [];
+  let next = [Math.max(0, paras.length - 1), 0];
+  for (let n = np; n >= 1; n--) { const s = pageAt[n]; if (s && s[0] < paras.length) next = s; pageStarts[n - 1] = [next[0], next[1], pageLab[n]]; }
+  return { paras, heads, hp, pagePara, paraAt, pages: pageStarts, ti };
 }
 async function importPdf(file, onProgress) {
   const lib = await pdfLib();
@@ -123,15 +164,18 @@ async function readPdf(pdf, file, onProgress) {
   }
   const out = pdfParas(pages);
   if (out.paras.join(' ').split(/\s+/).length < 5) throw new Error('This PDF has no text in it (it may be scanned pictures of pages). Use Scan pages instead.');
-  // Chapters from the PDF's own contents list when it has one.
+  // Chapters from the PDF's own bookmarks when it has them, with their sections (up to three levels).
   try {
     let outline = await pdf.getOutline();
     // A single top entry (often the book's title) holding the chapters: use the chapters.
     if (outline && outline.length === 1 && outline[0].items && outline[0].items.length > 1) outline = outline[0].items;
-    if (outline && outline.length > 1) {
+    const flat = [];
+    const walk = (list, lv) => { for (const o of list) { if (flat.length >= 600) return; flat.push({ o, lv }); if (lv < 3 && o.items && o.items.length) walk(o.items, lv + 1); } };
+    if (outline && outline.length) walk(outline, 1);
+    if (flat.length > 1) {
       const norm = s => squash(s).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '');
       const found = [];
-      for (const o of outline.slice(0, 300)) {
+      for (const { o, lv } of flat) {
         let dest = o.dest;
         if (typeof dest === 'string') dest = await pdf.getDestination(dest);
         if (!Array.isArray(dest) || !dest[0]) continue;
@@ -145,15 +189,20 @@ async function readPdf(pdf, file, onProgress) {
         // The heading with the same words, on that page or the next; else the first paragraph below the spot it points to.
         for (let q = first; q < out.paras.length && out.paraAt[q].page <= pageNo + 1 && p < 0; q++) if (t && out.paras[q].length < 300 && norm(out.paras[q]).startsWith(t)) p = q;
         for (let q = first; q < out.paras.length && p < 0; q++) { const at = out.paraAt[q]; if (at.page > pageNo || top === null || at.y <= top + 4) p = q; }
-        if (p >= 0) found.push({ p, t: squash(o.title || '').slice(0, 200) || `Page ${pageNo}`, h: false });
+        if (p >= 0) found.push({ p, t: squash(o.title || '').slice(0, 200) || `Page ${pageNo}`, h: false, lv });
       }
       found.sort((a, b) => a.p - b.p);
       const heads = found.filter((h, k) => !k || h.p > found[k - 1].p);
       if (heads.length > 1) out.heads = heads;
     }
   } catch (e) { /* no outline */ }
+  // Page labels the PDF sets itself (i, ii, 1, 2...), else the numbers printed on its pages.
+  let labels = null;
+  try { labels = await pdf.getPageLabels(); } catch (e) { labels = null; }
+  if (labels && labels.every((l, k) => l === String(k + 1))) labels = null;
+  const pageMap = out.pages.map((p, k) => [p[0], p[1], squash(String((labels && labels[k]) || p[2] || '')).slice(0, 12)]);
   const fallback = file.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ');
-  return { title: squash(title) || fallback, author: squash(author), doc: { paras: out.paras, heads: out.heads, hp: out.hp }, src: 'pdf' };
+  return { title: squash(title) || fallback, author: squash(author), doc: { paras: out.paras, heads: out.heads, hp: out.hp, pages: pageMap, ti: out.ti }, src: 'pdf' };
 }
 
 /* ---------- EPUB: a zip of web pages. Unzipped with the browser's own decompressor. ---------- */

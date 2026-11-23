@@ -1,8 +1,8 @@
 /* Lark — offline support. Network first so updates show straight away; the cache is the fallback.
    Only touches its own caches and its own folder, so other apps on the same site are unaffected. */
-const CACHE = 'lark-v1';
+const CACHE = 'lark-v2';
 const SHELL = [
-  './', './index.html', './app.css', './core.js', './art.js', './text.js', './voice.js', './reader.js', './importers.js', './library.js', './browse.js', './highlights.js', './stats.js', './settings.js',
+  './', './index.html', './app.css', './core.js', './art.js', './text.js', './chapters.js', './voice.js', './reader.js', './contents.js', './importers.js', './library.js', './browse.js', './highlights.js', './stats.js', './settings.js',
   './classics.json', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './vendor/pdf.min.mjs', './vendor/pdf.worker.min.mjs',
 ];

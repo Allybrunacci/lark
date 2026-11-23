@@ -1,7 +1,7 @@
 /* Lark — core: helpers, saved state, the document store, router, sheets, toasts, screen wake lock */
 'use strict';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const STORE_KEY = 'lark:v1';
 
 /* ---------- small helpers ---------- */
@@ -215,15 +215,35 @@ const dbDel = (store, key) => dbDo(store, 'readwrite', s => s.delete(key));
 const dbClear = store => dbDo(store, 'readwrite', s => s.clear());
 const dbAll = store => dbDo(store, 'readonly', s => s.getAll());
 const dbKeys = store => dbDo(store, 'readonly', s => s.getAllKeys());
-// A cleaned document: paragraphs, and chapter starts (paragraph index + title).
+// A cleaned document: paragraphs, and chapter starts (paragraph index + title, with an optional level 1-3, the page
+// number the guide's contents page gives it, and a character offset when it starts part-way into a paragraph).
+// cv: how its chapters were last worked out; toc: where they came from; pages: where each PDF page starts.
 function cleanDoc(d) {
   d = obj(d);
   if (!ID_RE.test(String(d.id || ''))) return null;
   const paras = arr(d.paras).map(p => String(p == null ? '' : p).slice(0, 200000)).filter(p => p.trim());
   if (!paras.length) return null;
-  const heads = arr(d.heads).map(obj).filter(h => isFinite(+h.p) && +h.p >= 0 && +h.p < paras.length).map(h => ({ p: Math.round(+h.p), t: str(h.t, 200).trim() || 'Untitled', h: !!h.h }));
+  const cleanHeads = list => arr(list).map(obj).filter(h => isFinite(+h.p) && +h.p >= 0 && +h.p < paras.length).map(h => {
+    const o = { p: Math.round(+h.p), t: str(h.t, 200).trim() || 'Untitled', h: !!h.h };
+    const lv = Math.round(num(h.lv, 1, 3, 1));
+    if (lv > 1) o.lv = lv;
+    const pg = str(h.pg, 12).trim();
+    if (pg) o.pg = pg;
+    const off = Math.round(num(h.o, 0, 200000, 0));
+    if (off > 0 && off < paras[o.p].length) o.o = off;
+    return o;
+  });
+  const heads = cleanHeads(d.heads);
   const hp = arr(d.hp).map(Number).filter(p => Number.isInteger(p) && p >= 0 && p < paras.length).slice(0, 50000);
-  return { id: String(d.id), paras, heads, hp };
+  const out = { id: String(d.id), paras, heads, hp };
+  if (Array.isArray(d.h0)) out.h0 = cleanHeads(d.h0); // the chapters the import found, before Lark worked out better ones
+  const cv = Math.round(num(d.cv, 0, 999, 0));
+  if (cv) out.cv = cv;
+  const src = pick(obj(d.toc).src, ['contents', 'bookmarks', 'book', 'headings'], '');
+  if (src) out.toc = { src };
+  if (Array.isArray(d.pages) && d.pages.length && d.pages.length <= 20000) out.pages = d.pages.map(x => (Array.isArray(x) ? [Math.round(num(x[0], -1, paras.length - 1, -1)), Math.round(num(x[1], 0, 200000, 0)), str(x[2], 12).trim()] : [-1, 0, '']));
+  if (Array.isArray(d.ti) && d.ti.length) out.ti = d.ti.filter(x => Array.isArray(x) && Number.isInteger(+x[0]) && +x[0] >= 0 && +x[0] < paras.length).slice(0, 5000).map(x => [+x[0], Math.round(num(x[1], -1e4, 1e4, 0))]);
+  return out;
 }
 
 /* ---------- toasts ---------- */

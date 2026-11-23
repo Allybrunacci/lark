@@ -3,6 +3,7 @@
 A focus reader for iPhone, as a web app. Lark shows one word at a time in the same spot, with a coloured focus letter, and your iPhone's own voices (Settings › Accessibility › Spoken Content) can read along in step with every word.
 
 - Read PDFs, EPUB books, articles from Safari, pasted text and scanned pages
+- Contents that follow a study guide's own contents page, with its page numbers: jump to a chapter or a page, or search the whole text
 - Short Reads from Wikipedia, and public domain classics that work offline
 - Highlights with themes, a daily goal, streaks and stats
 - Everything stays on your phone; back up to Files or iCloud Drive

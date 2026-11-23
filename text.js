@@ -32,15 +32,15 @@ function textToDoc(raw, opts = {}) {
       out.push(cur);
     } else out.push(...lines);
     for (let l of out) {
-      let head = false;
+      let head = false, lv = 1;
       if (md) {
         const m = /^(#{1,6})\s+(.*)$/.exec(l);
-        if (m) { l = m[2]; head = true; }
+        if (m) { l = m[2]; head = true; lv = Math.min(3, m[1].length); }
         l = l.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').replace(/^>\s?/, '').replace(/(\*\*|__)(.+?)\1/g, '$2').replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, '$1$2').replace(/`([^`]+)`/g, '$1');
       }
       l = squash(l);
       if (!l || !LETTER.test(l)) continue;
-      if (head) heads.push({ p: paras.length, t: l.slice(0, 200), h: true });
+      if (head) heads.push({ p: paras.length, t: l.slice(0, 200), h: true, lv });
       paras.push(l);
     }
   }
@@ -170,8 +170,24 @@ function buildModel(doc) {
   }
   pStart[P.length] = n;
   const sent = Int32Array.from(sStarts);
-  const chapters = doc.heads.map(h => ({ t: h.t, i: pStart[h.p] })).filter((c, k, a) => c.i < n && (!k || c.i > a[k - 1].i));
-  return { doc, n, tp, ts, te, fl, pStart, sent, chapters, meanF: {} };
+  // A chapter can start part-way into a paragraph (a heading run into the text): o is where, in characters.
+  const wordAtChar = (p, o) => { const t = tokLists[p]; let k = 0; while (k < t.length - 1 && t[k][1] <= o) k++; return pStart[p] + k; };
+  const chapters = [];
+  for (const h of doc.heads) {
+    if (!(h.p >= 0 && h.p < P.length)) continue;
+    const i = h.o ? wordAtChar(h.p, h.o) : pStart[h.p];
+    if (i >= n || (chapters.length && i <= chapters[chapters.length - 1].i)) continue;
+    chapters.push({ t: h.t, i, lv: h.lv || 1, pg: h.pg || '' });
+  }
+  // Where each page of a PDF starts (PDFs added from version 1.1).
+  let pages = null;
+  if (doc.pages && doc.pages.length && n) {
+    const pw = new Int32Array(doc.pages.length), pl = [];
+    doc.pages.forEach(([p, o, lab], k) => { pw[k] = p >= 0 && p < P.length ? Math.min(n - 1, o ? wordAtChar(p, o) : pStart[p]) : k ? pw[k - 1] : 0; pl.push(lab || ''); });
+    for (let k = 1; k < pw.length; k++) if (pw[k] < pw[k - 1]) pw[k] = pw[k - 1];
+    pages = { pw, pl };
+  }
+  return { doc, n, tp, ts, te, fl, pStart, sent, chapters, pages, meanF: {} };
 }
 const wordAt = (M, i) => M.doc.paras[M.tp[i]].slice(M.ts[i], M.te[i]);
 // Which sentence a word is in (binary search over sentence starts).
