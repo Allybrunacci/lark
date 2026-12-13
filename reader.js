@@ -11,6 +11,20 @@ const RD = { id: '', item: null, M: null, i: 0, end: 0, playing: false, voice: f
 const MODELS = new Map(); // the last few opened texts, ready to read
 let TEMP_DOC = null; // something read on the spot (like your highlights) that isn't kept in the library
 const MEASURE = (() => { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })();
+// Welcome texts saved before Lark 1.1.1 told you to download Premium voices, which web apps can't use. That sentence
+// is swapped for a true one with the same number of words, so your place and highlights don't move.
+const WELCOME_FIX = ['The best voices are free downloads: open Settings, then Accessibility, then Spoken Content, then Voices, and download a Premium or Enhanced voice.',
+  'Lark can use the voices built into iOS. Apple doesn’t let web apps use the voices you download in Settings, or Siri’s.'];
+function fixWelcome(doc, M) {
+  const k = doc.paras.findIndex(p => p.includes(WELCOME_FIX[0]));
+  if (k < 0) return M;
+  const fixed = Object.assign({}, doc, { paras: doc.paras.slice() });
+  fixed.paras[k] = fixed.paras[k].replace(WELCOME_FIX[0], WELCOME_FIX[1]);
+  const M2 = buildModel(fixed);
+  if (M2.n !== M.n) return M;
+  dbPut('docs', fixed).catch(() => { /* storage full: it's tried again next time */ });
+  return M2;
+}
 
 async function loadModel(id) {
   if (MODELS.has(id)) return MODELS.get(id);
@@ -25,7 +39,8 @@ async function loadModel(id) {
     chapterDoc(doc, it.src);
     dbPut('docs', doc).catch(() => { /* storage full: it's worked out again next time */ });
   }
-  const M = buildModel(doc);
+  let M = buildModel(doc);
+  if (it && it.title === 'Welcome to Lark') M = fixWelcome(doc, M);
   MODELS.set(id, M);
   if (MODELS.size > 3) MODELS.delete(MODELS.keys().next().value);
   if (it && it.heads !== M.chapters.length) { it.heads = M.chapters.length; save(); }

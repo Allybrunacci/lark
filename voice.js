@@ -1,5 +1,5 @@
-/* Lark — narration with the iPhone's own voices (Settings › Accessibility › Spoken Content).
-   Only voices installed on the phone are used: no AI or online voices. The word on screen follows the voice. */
+/* Lark — narration with the voices built into the iPhone. Safari gives web apps only the built-in iOS voices
+   (voices downloaded in Settings and Siri's never reach a web page). No AI or online voices. The word on screen follows the voice. */
 'use strict';
 
 const SYN = typeof window !== 'undefined' && window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
@@ -10,7 +10,7 @@ const QUALITY = {
   premium: { label: 'Premium', rank: 5, note: 'The most natural voices' },
   enhanced: { label: 'Enhanced', rank: 4, note: 'Natural, smaller download' },
   siri: { label: 'Siri', rank: 4, note: '' },
-  standard: { label: 'Standard', rank: 2, note: 'Built in, lighter quality' },
+  standard: { label: 'Standard', rank: 2, note: 'Built into iOS' },
   classic: { label: 'VoiceOver classic', rank: 1, note: 'The original VoiceOver voices' },
   novelty: { label: 'Fun', rank: 0, note: '' },
 };

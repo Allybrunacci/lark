@@ -57,13 +57,12 @@ function openVoices() {
     list = voicesList();
     const groups = [];
     for (const [k, v] of list.entries()) { const g = groups[groups.length - 1]; if (!g || g.lang !== v.lang) groups.push({ lang: v.lang, items: [[k, v]] }); else g.items.push([k, v]); }
-    const hasGood = list.some(v => v.q === 'premium' || v.q === 'enhanced');
-    return `${sheetHead('Voice', 'Your iPhone’s own voices. They run on the phone and work offline.')}
+    return `${sheetHead('Voice', 'The voices built into your iPhone. They work offline.')}
       ${!SYN ? `<div class="note-card warn">${icon('alert')}<div><p>This browser can’t read aloud. On your iPhone, open Lark from your Home Screen.</p></div></div>` : ''}
       ${switchRow('voiceOn', 'Read aloud as I read', 'The voice says each word as it appears', S.prefs.voiceOn)}
-      <div class="note-card${hasGood ? '' : ' warn'}">${icon('download')}<div><b>${hasGood ? 'Want more voices?' : 'Get a better voice (free)'}</b>
-        <p>Open <b>Settings</b> › <b>Accessibility</b> › <b>Spoken Content</b> › <b>Voices</b> › <b>English</b>. Choose a voice and download its <b>Premium</b> or <b>Enhanced</b> version. Then come back here and pick it.</p>
-        <p class="hint">Siri voices can’t be used by apps or websites, so they don’t appear here.</p></div></div>
+      ${SYN ? `<details class="note-card why-voices"><summary>${icon('info')}<b>Where are the voices I downloaded?</b>${icon('chev-d', 'sm')}</summary>
+        <p>Apple only lets websites and web apps like Lark use the voices built into iOS. Voices you download in Settings (Enhanced and Premium) and Siri’s voices won’t appear here, even after they’ve downloaded. Lark starts with the built-in voice for your accent, and you can pick any other below.</p>
+        <p class="hint">To hear a downloaded voice instead, turn on <b>Speak Screen</b> in Settings › Accessibility › Spoken Content, then swipe down from the top of the screen with two fingers. Your iPhone reads what’s on screen in that voice, without Lark’s reader.</p></details>` : ''}
       ${SYN && !list.length ? '<p class="muted pad">No voices found yet. They can take a moment to load: close this and open it again.</p>' : ''}
       ${groups.map(g => `<p class="label">${esc(langLabel(g.lang))}</p><ul class="voices" role="radiogroup" aria-label="${esc(langLabel(g.lang))}">${g.items.map(([k, v]) => row(v, k)).join('')}</ul>`).join('')}
       ${switchRow('allLangs', 'Show other languages', 'For reading texts that aren’t in English', S.prefs.allLangs)}
@@ -212,7 +211,7 @@ function openSettings() {
 /* ---------- first run ---------- */
 const WELCOME = ['Lark shows you one word at a time, always in the same spot. Rest your eyes on the coloured letter and let the words come to you. Your eyes don’t have to jump along the lines, so you don’t lose your place, and most people read faster within a few days.',
   'Tap the word to pause, and tap play to carry on. When you pause you see the text around where you are: tap any word to move there. Drag the bar at the bottom to jump around, or use the arrows to go back or forward a sentence.',
-  'Your iPhone’s own voice can read along with every word, in step, at the speed you choose. Tap the speaker button to turn it on or off, and choose a voice in Reading options. The best voices are free downloads: open Settings, then Accessibility, then Spoken Content, then Voices, and download a Premium or Enhanced voice.',
+  'Your iPhone’s own voice can read along with every word, in step, at the speed you choose. Tap the speaker button to turn it on or off, and choose a voice in Reading options. Lark can use the voices built into iOS. Apple doesn’t let web apps use the voices you download in Settings, or Siri’s.',
   'Start at a speed that feels easy, perhaps 250 or 300 words a minute, and nudge it up as it gets comfortable. Use the tortoise and the hare, or slide the bar.',
   'To keep a sentence, tap the highlight button while you read. Lark sorts your highlights into themes and brings old ones back to you, so you remember what you read.',
   'You can read almost anything: PDFs and EPUB books from Files, articles from Safari, text you paste, or pages from a paper book that you scan with the camera. Or browse the Short Reads for a ten to twenty minute read on nearly any subject.',
@@ -230,7 +229,7 @@ function startOnboarding() {
       <div class="ob-demo" aria-hidden="true"><div class="guide top"></div><div class="word" id="ob-word"></div><div class="guide bottom"></div></div>`,
     () => { const v = currentVoice(); return `<div class="ob-art">${ART.voice()}</div><h1>Your iPhone reads along</h1><p class="lead">The voice says each word as it appears, using your iPhone’s own voices. No AI voices, nothing online.</p>
       ${v ? `<div class="ob-voice"><span><b>${esc(v.name)}</b><small>${QUALITY[v.q].label} · ${esc(langLabel(v.lang))}</small></span><button type="button" class="btn small outline" data-ob="hear">${icon('play')}Hear it</button></div>` : '<p class="muted">Voices appear here once your iPhone has loaded them.</p>'}
-      <p class="hint">For the most natural sound, download a Premium voice: Settings › Accessibility › Spoken Content › Voices › English.</p>`; },
+      <p class="hint">Lark uses the voices built into iOS. Apple doesn’t let web apps use voices you download in Settings, or Siri’s.</p>`; },
     () => `<div class="ob-art">${ART.flame()}</div><h1>A little every day</h1><p class="lead">Pick a daily goal. Each day you reach it adds to your streak.</p>
       <div class="chips center">${[500, 1000, 2000, 5000].map(g => `<button type="button" class="chip${S.prefs.goal === g ? ' on' : ''}" data-ob="goal" data-g="${g}" aria-pressed="${S.prefs.goal === g}">${fmtInt(g)} words</button>`).join('')}</div>
       <p class="hint center" id="ob-goal-hint">About ${fmtDur(S.prefs.goal / 250 * 60000)} a day at 250 words a minute.</p>

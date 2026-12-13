@@ -1,7 +1,7 @@
 /* Lark — core: helpers, saved state, the document store, router, sheets, toasts, screen wake lock */
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const STORE_KEY = 'lark:v1';
 
 /* ---------- small helpers ---------- */

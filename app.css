@@ -123,6 +123,16 @@ body.stage .app { padding: 0; max-width: none; }
 .note-card > .ico { color: var(--accent-ink); margin-top: 2px; }
 .note-card p { margin: var(--s1) 0 0; }
 .note-card.warn { background: var(--warn-bg); border: 1.5px solid var(--warn-line); }
+details.note-card { display: block; padding: 0 var(--s4); }
+details.note-card > summary { display: flex; gap: var(--s3); align-items: center; min-height: 48px; padding: var(--s1) 0; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+details.note-card > summary::-webkit-details-marker { display: none; }
+details.note-card > summary > .ico:first-child { color: var(--accent-ink); }
+details.note-card > summary > b { flex: 1; }
+details.note-card > summary > .ico.sm { color: var(--ink-3); transition: transform var(--d); }
+details.note-card[open] > summary > .ico.sm { transform: rotate(180deg); }
+details.note-card > p { margin: 0 0 0 calc(22px + var(--s3)); }
+details.note-card > p + p { margin-top: var(--s1); }
+details.note-card > p:last-child { padding-bottom: var(--s4); }
 .linkcard { display: flex; align-items: center; gap: var(--s3); text-decoration: none; color: var(--ink); width: 100%; text-align: left; font: inherit; cursor: pointer; }
 .linkcard > span { flex: 1; display: grid; }
 .linkcard small { color: var(--ink-3); }
